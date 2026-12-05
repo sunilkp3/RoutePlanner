@@ -22,8 +22,8 @@ function extract(name) {
   throw new Error(`${name} is not closed`);
 }
 
-const names = ['STATIONS', 'ADJACENCY', 'BMRC_TIMETABLES', 'getDistanceInKm', 'getLineForSegment', 'getPlatformDetails', 'findShortestPath'];
-const { STATIONS, BMRC_TIMETABLES, getDistanceInKm, getPlatformDetails, findShortestPath } =
+const names = ['STATIONS', 'ADJACENCY', 'STATION_ALIASES', 'BMRC_TIMETABLES', 'DIRECTION_ORIGIN_TERMINALS', 'getDistanceInKm', 'getLineForSegment', 'getPlatformDetails', 'findShortestPath', 'getDayDepartures'];
+const { STATIONS, ADJACENCY, STATION_ALIASES, BMRC_TIMETABLES, DIRECTION_ORIGIN_TERMINALS, getDistanceInKm, getLineForSegment, getPlatformDetails, findShortestPath, getDayDepartures } =
   new Function(`${names.map(extract).join('\n')}\nreturn { ${names.join(', ')} };`)();
 
 const SITE = 'https://blrmetro.com';
@@ -51,6 +51,14 @@ const lineOf = (a, b) => getPlatformDetails(a, b).line;
 const fareFor = km => FARE_SLABS.find(([max]) => km <= max)[1];
 const pathKm = path => path.slice(1).reduce((km, s, i) => km + getDistanceInKm(STATIONS[path[i]].lat, STATIONS[path[i]].lng, STATIONS[s].lat, STATIONS[s].lng), 0);
 const lineStations = line => findShortestPath(LINES[line].from, LINES[line].to);
+const UNDERGROUND = new Set(JSON.parse(source.match(/const UNDERGROUND_STATIONS = new Set\((\[[\s\S]*?\])\)/)[1]));
+const STATION_UPDATED = '2026-12-05';
+const stationSlug = name => `${name.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}-metro-station.html`;
+const stationLink = name => `<a href="${stationSlug(name)}">${esc(name)}</a>`;
+// Lines that stop at a station, from the lines of its track links.
+const linesAt = name => [...new Set((ADJACENCY[name] || []).map(n => getLineForSegment(name, n)))].sort();
+const LINE_PAGE = { 'Purple Line': 'purple-line.html', 'Green Line': 'green-line.html', 'Yellow Line': 'yellow-line.html', 'Pink Line': 'pink-line.html' };
+const LINE_CLS = { 'Purple Line': 'purple', 'Green Line': 'green', 'Yellow Line': 'yellow', 'Pink Line': 'pink' };
 
 // Split a station path into legs that each stay on one line.
 function legs(path) {
@@ -75,7 +83,7 @@ function serviceSummary(line, key, day) {
   };
 }
 
-const NAV = [['index.html', 'Route Finder'], ['guides.html', 'Guides'], ['namma-metro-timings.html', 'Timings'], ['namma-metro-fares-tickets.html', 'Fares & Tickets'], ['about.html', 'About']];
+const NAV = [['index.html', 'Route Finder'], ['namma-metro-stations.html', 'Stations'], ['guides.html', 'Guides'], ['namma-metro-timings.html', 'Timings'], ['namma-metro-fares-tickets.html', 'Fares & Tickets'], ['about.html', 'About']];
 
 function page({ file, title, description, h1, lede, body, type = 'article', schema = [], updated = BUILT }) {
   const url = `${SITE}/${file === 'index.html' ? '' : file}`;
@@ -97,6 +105,9 @@ function page({ file, title, description, h1, lede, body, type = 'article', sche
   <meta property="og:title" content="${esc(h1)}" />
   <meta property="og:description" content="${esc(description)}" />
   <link rel="icon" href="favicon.png" type="image/png" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
+  <meta name="theme-color" content="#05070b" />
   <link rel="stylesheet" href="content.css" />
   <script type="application/ld+json">${ld}</script>
   <script async src="https://www.googletagmanager.com/gtag/js?id=G-EG4V1NRZXD"></script>
@@ -121,13 +132,14 @@ ${body}
   <p>Timetables, fares and platforms are estimates for planning. For official information visit <a href="https://www.bmrc.co.in/" target="_blank" rel="noopener noreferrer">bmrc.co.in</a>.</p>
   <p>&copy; 2026 Namma Metro Navigator</p>
 </footer>
+<script>if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('/sw.js'));</script>
 </body>
 </html>
 `;
 }
 
 const lineBadge = line => `<span class="badge ${LINES[line].cls}">${line}</span>`;
-const stationList = stations => `<ol class="stops">${stations.map(s => `<li>${esc(s)}${s === MAJESTIC || s === RV_ROAD ? ' <span class="tag">Interchange</span>' : ''}</li>`).join('')}</ol>`;
+const stationList = stations => `<ol class="stops">${stations.map(s => `<li>${stationLink(s)}${linesAt(s).length > 1 ? ' <span class="tag">Interchange</span>' : ''}</li>`).join('')}</ol>`;
 const faq = items => ({ '@type': 'FAQPage', mainEntity: items.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a.replace(/<[^>]+>/g, '') } })) });
 const faqHtml = items => `<section><h2>Frequently asked questions</h2>${items.map(([q, a]) => `<h3>${esc(q)}</h3><p>${a}</p>`).join('')}</section>`;
 
@@ -387,7 +399,7 @@ pages.push({
     <section><h2>Watch: the Jayadeva Hospital interchange</h2><p>A look around the six-level Jayadeva Hospital station, where the Pink Line meets the Yellow Line.</p><div style="position:relative;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:#000"><iframe src="https://www.youtube-nocookie.com/embed/Z7usMtC975g?autoplay=1&amp;mute=1&amp;loop=1&amp;playlist=Z7usMtC975g&amp;playsinline=1&amp;rel=0" title="Jayadeva Pink Line interchange explained" style="position:absolute;inset:0;width:100%;height:100%;border:0" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></div></section>
     <div class="stats"><div><strong>6</strong><span>stations in the first stretch</span></div><div><strong>7.5 km</strong><span>elevated section</span></div><div><strong>8 min</strong><span>between trains, 6 AM to 11 PM</span></div><div><strong>~21 km</strong><span>planned full line to Nagawara</span></div></div>
     <section><h2>Latest status</h2><p>The elevated section opened on 13 November 2026. Reported timings are 6 AM to 11 PM from both ends (7 AM first train on Sundays), with a train about every 8 minutes. We have not seen BMRCL's official timetable or fares yet, so check <a href="https://www.bmrc.co.in/" target="_blank" rel="noopener noreferrer">bmrc.co.in</a> before you plan around it.</p></section>
-    <section><h2>Pink Line stations in order</h2><p>Listed from south to north. You change to the Yellow Line at Jayadeva Hospital.</p><ol class="stops">${pinkStations.map(st => `<li>${esc(st)}${st === 'Jayadeva Hospital' ? ' <span class="tag">Yellow Line change</span>' : ''}</li>`).join('')}</ol></section>
+    <section><h2>Pink Line stations in order</h2><p>Listed from south to north. You change to the Yellow Line at Jayadeva Hospital.</p><ol class="stops">${pinkStations.map(st => `<li>${stationLink(st)}${st === 'Jayadeva Hospital' ? ' <span class="tag">Yellow Line change</span>' : ''}</li>`).join('')}</ol></section>
     <section><h2>Where it could take you</h2><p>Fares are our estimates from today's distance slabs, not published Pink Line fares.</p><div class="table-wrap"><table><thead><tr><th>Trip</th><th>Stops</th><th>Lines</th><th>Estimated fare</th></tr></thead><tbody>${pinkTrips.map(tripRow).join('')}</tbody></table></div><p><a href="index.html">Plan your own Pink Line route</a> in the route finder by picking a Pink Line station.</p></section>
     <section><h2>What opens later</h2><p>The rest of the line continues north to Nagawara, including the underground section through the city centre. Dates for that section have changed several times and aren't confirmed, so we don't list one here.</p></section>
     ${faqHtml(qa)}
@@ -774,9 +786,105 @@ pages.push({
   });
 }
 
+// ---------- Station pages ----------
+{
+  const HUBS = [MAJESTIC, 'MG Road', 'Whitefield (Kadugodi)', 'Indiranagar', 'Yeshwanthpur', 'Central Silk Board', 'Electronic City', 'Silk Institute', 'Jayanagar', 'Kengeri'];
+  const DAY_ROWS = [['monday', 'Monday'], ['weekday', 'Tue–Fri'], ['saturday', 'Saturday'], ['sunday', 'Sunday']];
+  const aliasesOf = name => Object.entries(STATION_ALIASES).filter(([a, to]) => to === name && !name.toLowerCase().replace(/[()]/g, '').includes(a.toLowerCase().replace(/[()]/g, ''))).map(([a]) => a);
+  const shortName = name => name === MAJESTIC ? 'Majestic' : name === RV_ROAD ? 'RV Road' : name;
+  const badge = line => `<span class="badge ${LINE_CLS[line]}">${line}</span>`;
+  const join = list => list.length < 2 ? list.join('') : `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}`;
+
+  // Train directions at a station, with first and last departures per day. Times are the
+  // end-of-line timetable plus 2 min a stop, the same estimate the route finder uses.
+  function directionsAt(name, line) {
+    const keys = Object.keys(BMRC_TIMETABLES[line].weekday);
+    return keys.flatMap(key => {
+      const origin = DIRECTION_ORIGIN_TERMINALS[key];
+      const dest = DIRECTION_ORIGIN_TERMINALS[keys.find(k => k !== key)];
+      if (name === dest) return [];
+      const travel = (findShortestPath(origin, name).length - 1) * 2;
+      const days = DAY_ROWS.map(([day, label]) => {
+        const deps = getDayDepartures(BMRC_TIMETABLES[line][day][key], travel);
+        return { label, first: Math.min(...deps), last: Math.max(...deps) };
+      });
+      return [{ line, dest, days, peak: Math.min(...BMRC_TIMETABLES[line].weekday[key].map(b => b[2])) }];
+    });
+  }
+
+  const all = Object.keys(STATIONS).sort((a, b) => a.localeCompare(b));
+  for (const name of all) {
+    const st = STATIONS[name];
+    const lines = linesAt(name);
+    if (!lines.length) continue;
+    const dirs = lines.flatMap(line => directionsAt(name, line));
+    const weekday = dirs.map(d => d.days[1]);
+    const first = Math.min(...weekday.map(d => d.first));
+    const last = Math.max(...weekday.map(d => d.last));
+    const neighbours = ADJACENCY[name];
+    const under = UNDERGROUND.has(name);
+    const aka = aliasesOf(name);
+    const lineText = join(lines.map(l => `the <a href="${LINE_PAGE[l]}">${l}</a>`));
+    const hubs = HUBS.filter(h => h !== name).slice(0, 8);
+    const trips = hubs.map(h => {
+      const path = findShortestPath(name, h);
+      const lg = legs(path);
+      return { to: h, stops: path.length - 1, lines: lg.map(l => l.line.replace(' Line', '')).join(' → '), mins: (path.length - 1) * 2 + (lg.length - 1) * 5, fare: fareFor(pathKm(path)) };
+    });
+    const nearby = all.filter(o => o !== name && !neighbours.includes(o))
+      .map(o => ({ o, km: getDistanceInKm(st.lat, st.lng, STATIONS[o].lat, STATIONS[o].lng) }))
+      .filter(x => x.km <= 1.5).sort((a, b) => a.km - b.km).slice(0, 4);
+
+    const timingTables = dirs.map(d => `<h3>${esc(d.line)} towards ${esc(d.dest)}</h3><div class="table-wrap"><table><thead><tr><th>Day</th><th>First train</th><th>Last train</th></tr></thead><tbody>${d.days.map(x => `<tr><td>${x.label}</td><td>${clock(x.first)}</td><td>${clock(x.last)}</td></tr>`).join('')}</tbody></table></div><p>At the busiest times a train comes about every ${d.peak} minutes.</p>`).join('');
+    const firstDir = dirs[0];
+    const qa = [
+      [`What time is the first metro from ${shortName(name)}?`, `On Tuesday to Friday the first train leaves ${shortName(name)} at about ${clock(first)}. ${dirs.map(d => `Towards ${d.dest}: about ${clock(d.days[1].first)} on weekdays and ${clock(d.days[3].first)} on Sundays.`).join(' ')}`],
+      [`What time is the last metro from ${shortName(name)}?`, `On Tuesday to Friday the last train leaves ${shortName(name)} at about ${clock(last)}. ${dirs.map(d => `Towards ${d.dest}: about ${clock(d.days[1].last)}.`).join(' ')}`],
+      [`Which metro line is ${shortName(name)} on?`, lines.length > 1 ? `${name} is an interchange between the ${join(lines)}. You can change trains here without leaving the paid area.` : `${name} is on the ${lines[0]}. The stations next to it are ${join(neighbours)}.`],
+      [`How much is the metro fare from ${shortName(name)} to ${shortName(trips[0].to)}?`, `About ₹${trips[0].fare} for ${trips[0].stops} stops, by our estimate from BMRCL distance slabs. Smart card users get a discount.`]
+    ];
+    if (under) qa.push([`Is ${shortName(name)} metro station underground?`, `Yes. ${name} is one of the underground stations in central Bengaluru, so phone GPS usually drops on the platform.`]);
+
+    pages.push({
+      file: stationSlug(name),
+      updated: STATION_UPDATED,
+      title: `${shortName(name)} Metro Station: Timings, Line & Fares | Namma Metro Bengaluru`,
+      description: `${name} metro station on Bengaluru's ${join(lines)}: first and last train times each day, trains in both directions, fares and travel times to Majestic, MG Road and more.`,
+      h1: `${name} metro station`,
+      lede: `${name}${aka.length ? ` (also called ${esc(join(aka))})` : ''} is ${under ? 'an underground' : 'a'} Namma Metro station on ${lineText}${lines.length > 1 ? ', where you can change between them' : ''}. On weekdays the first train leaves here at about ${clock(first)} and the last at about ${clock(last)}.`,
+      schema: [faq(qa)],
+      body: `
+    <div class="stats"><div><strong>${lines.map(l => l.replace(' Line', '')).join(' + ')}</strong><span>${lines.length > 1 ? 'interchange' : 'line'}</span></div><div><strong>${clock(first)}</strong><span>first train, Tue–Fri</span></div><div><strong>${clock(last)}</strong><span>last train, Tue–Fri</span></div><div><strong>${dirs.length}</strong><span>direction${dirs.length > 1 ? 's' : ''} from here</span></div></div>
+    <section><h2>Lines at this station</h2><p>${lines.map(badge).join(' ')}</p><p>Next stations: ${neighbours.map(n => `${stationLink(n)} (${getLineForSegment(name, n)})`).join(' · ')}.</p></section>
+    <section><h2>First and last trains from ${esc(shortName(name))}</h2><p>Estimated from the BMRCL end-of-line timetable plus about 2 minutes a stop, the same way the route finder works it out. Allow a few minutes either side and check <a href="https://www.bmrc.co.in/" target="_blank" rel="noopener noreferrer">bmrc.co.in</a> for changes.</p>${timingTables}</section>
+    <section><h2>Fares and travel times from ${esc(shortName(name))}</h2><p>Fares are our estimates from BMRCL distance slabs. Times allow 2 minutes a stop and 5 minutes for each change.</p><div class="table-wrap"><table><thead><tr><th>To</th><th>Stops</th><th>Lines</th><th>About</th><th>Fare</th></tr></thead><tbody>${trips.map(t => `<tr><td>${stationLink(t.to)}</td><td>${t.stops}</td><td>${t.lines}</td><td>${t.mins} min</td><td>₹${t.fare}</td></tr>`).join('')}</tbody></table></div><p><a href="index.html">Plan any trip from ${esc(shortName(name))}</a> with platform numbers and the next trains.</p></section>
+    ${nearby.length ? `<section><h2>Other stations nearby</h2><p>Straight-line distance; the walk is longer.</p><ul>${nearby.map(x => `<li>${stationLink(x.o)}: about ${x.km.toFixed(1)} km (${linesAt(x.o).join(', ')})</li>`).join('')}</ul></section>` : ''}
+    ${faqHtml(qa)}
+    <section><h2>Related</h2><p>${lines.map(l => `<a href="${LINE_PAGE[l]}">${l} guide</a>`).join(' · ')} · <a href="namma-metro-stations.html">All stations</a> · <a href="namma-metro-fares-tickets.html">Fares</a> · <a href="namma-metro-timings.html">Timings</a></p></section>`
+    });
+  }
+
+  // Stations hub, grouped by line in route order.
+  const groups = Object.keys(LINE_PAGE).map(line => {
+    const order = line === 'Pink Line' ? findShortestPath('Kalena Agrahara', 'Tavarekere') : lineStations(line);
+    return `<section><h2>${badge(line)} ${line}: ${order.length} stations</h2>${stationList(order)}</section>`;
+  }).join('');
+  pages.push({
+    file: 'namma-metro-stations.html',
+    updated: STATION_UPDATED,
+    title: 'All Namma Metro Stations: List by Line with Timings | Bengaluru Metro',
+    description: `Every Bengaluru metro station on the Purple, Green, Yellow and Pink lines, in route order, each with first and last train times, fares and nearby stations.`,
+    h1: 'All Namma Metro stations',
+    lede: `Pick a station to see its first and last trains in each direction, fares to popular places and stations nearby.`,
+    type: 'website',
+    body: groups
+  });
+}
+
 // ---------- Guides hub ----------
 pages.push({
   file: 'guides.html',
+  updated: '2026-12-05',
   title: 'Bengaluru Metro Guides: Lines, Timings, Fares & Routes | Namma Metro Navigator',
   description: 'Every Namma Metro Navigator guide in one place: line guides, first and last train timings, fares and tickets, a first-time rider guide and popular route guides.',
   h1: 'Bengaluru Metro guides',
@@ -800,6 +908,7 @@ pages.push({
       <li><a href="namma-metro-lost-and-found-helpline.html">Lost and Found & Helplines</a><span>How to retrieve forgotten belongings, station registers, and official helplines.</span></li>
     </ul></section>
 
+    <section><h2>Stations</h2><ul class="cards"><li><a href="namma-metro-stations.html">All Namma Metro stations</a><span>Every station by line, each with first and last trains, fares and stations nearby.</span></li></ul></section>
     <section><h2>Line guides</h2><ul class="cards">${Object.entries(LINES).map(([l, m]) => `<li><a href="${m.slug}.html">${l}</a><span>${esc(m.from)} to ${esc(m.to)}: all stations, timings and tips.</span></li>`).join('')}</ul></section>
     <section><h2>New line</h2><ul class="cards"><li><a href="pink-line.html">Pink Line stations and timings</a><span>Kalena Agrahara to Tavarekere: 6 stations, open from 13 Nov 2026.</span></li></ul></section>
     <section><h2>Popular routes</h2><ul class="cards">${ROUTES.map(o => `<li><a href="${o.file}">${o.short[0]} to ${o.short[1]}</a><span>Stops, fare, platform and where to change.</span></li>`).join('')}</ul></section>`
