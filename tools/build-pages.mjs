@@ -28,7 +28,7 @@ const { STATIONS, ADJACENCY, STATION_ALIASES, BMRC_TIMETABLES, DIRECTION_ORIGIN_
 
 const SITE = 'https://blrmetro.com';
 const BUILT = '2026-10-24';
-const PUB = 'ca-pub-1784952394485897';
+const PUB = 'ca-pub-8297989248391546';
 const MAJESTIC = 'Nadaprabhu Kempegowda (Majestic)';
 const RV_ROAD = 'Rashtreeya Vidyalaya Road';
 
