@@ -1092,6 +1092,7 @@ function renderQuickSchedulesBar(platInfo, schedules) {
     chip.innerHTML = `🚆 in ${schedule.minsNumeric} min${schedule.minsNumeric > 1 ? 's' : ''}`;
 
     chip.addEventListener('click', () => {
+      trackEvent('train_chip_select', { position: idx + 1 });
       selectedTrainIndex = idx;
       if (schedule.dateObj) {
         selectedTrainTimestamp = schedule.dateObj.getTime();
@@ -1323,6 +1324,11 @@ function updatePanelVisibility() {
   if (mapBtn) mapBtn.classList.toggle('active', activeView === 'map');
 }
 
+// Google Analytics events for planner use (no personal data: station names only).
+function trackEvent(name, params = {}) {
+  try { if (typeof window.gtag === 'function') window.gtag('event', name, params); } catch (e) { /* never break the planner */ }
+}
+
 function calculateRoute(isGpsUpdate = false) {
   const fromInput = document.getElementById('from-input');
   const toInput = document.getElementById('to-input');
@@ -1331,23 +1337,23 @@ function calculateRoute(isGpsUpdate = false) {
   const end = normalizeStationName(toInput ? toInput.value : '');
 
   if (!start || !STATIONS[start]) {
-    if (!isGpsUpdate) alert("Please select a valid boarding station or landmark from the search dropdown!");
+    if (!isGpsUpdate) { trackEvent('route_error', { reason: 'invalid_from' }); alert("Please select a valid boarding station or landmark from the search dropdown!"); }
     return;
   }
 
   if (!end || !STATIONS[end]) {
-    if (!isGpsUpdate) alert("Please select a valid destination station or landmark from the search dropdown!");
+    if (!isGpsUpdate) { trackEvent('route_error', { reason: 'invalid_to' }); alert("Please select a valid destination station or landmark from the search dropdown!"); }
     return;
   }
 
   if (start === end) {
-    if (!isGpsUpdate) alert("Source and Destination cannot resolve to the same metro station!");
+    if (!isGpsUpdate) { trackEvent('route_error', { reason: 'same_station' }); alert("Source and Destination cannot resolve to the same metro station!"); }
     return;
   }
 
   const path = findShortestPath(start, end);
   if (!path || !Array.isArray(path) || path.length < 2) {
-    if (!isGpsUpdate) alert("Unable to find a valid metro route between the selected stations.");
+    if (!isGpsUpdate) { trackEvent('route_error', { reason: 'no_route' }); alert("Unable to find a valid metro route between the selected stations."); }
     return;
   }
 
@@ -1391,6 +1397,18 @@ function calculateRoute(isGpsUpdate = false) {
   if (metricStops) metricStops.innerText = totalStops;
 
   updateAlarmButtonUI();
+
+  if (routeChanged) {
+    trackEvent('route_planned', {
+      from_station: start,
+      to_station: end,
+      stops: totalStops,
+      fare: calculatedFare,
+      interchange: isInterchange ? 'yes' : 'no',
+      from_source: fromStationSource || 'manual',
+      trigger: isGpsUpdate ? 'gps' : 'user'
+    });
+  }
 
   const firstPlatInfo = getPlatformDetails(path[0], path[1]);
   const schedules = isUpcomingRoute(path) ? [] : getMultipleUpcomingTrainArrivals({ ...firstPlatInfo, station: path[0] }, 5);
@@ -2191,6 +2209,7 @@ function setupAutocomplete(inputId, resultsId, helperId) {
 
       item.addEventListener('mousedown', (e) => {
         e.preventDefault();
+        trackEvent('place_selected', { field: inputId === 'to-input' ? 'to' : 'from', match: 'station' });
         input.value = st;
         results.style.display = 'none';
         updateClearButton();
@@ -2240,6 +2259,7 @@ function setupAutocomplete(inputId, resultsId, helperId) {
 
         item.addEventListener('mousedown', (e) => {
           e.preventDefault();
+          trackEvent('place_selected', { field: inputId === 'to-input' ? 'to' : 'from', match: 'landmark' });
           const placeTag = place.display_name ? place.display_name.split(',')[0] : query;
           input.value = `${station} (${distLabel} from ${placeTag})`;
           results.style.display = 'none';
@@ -2374,12 +2394,13 @@ document.addEventListener('DOMContentLoaded', () => {
   setupAutocomplete('from-input', 'from-results', 'from-source-helper');
   setupAutocomplete('to-input', 'to-results', 'to-source-helper');
 
-  document.getElementById('map-pick-from')?.addEventListener('click', () => applyMapPickToField('from-input'));
-  document.getElementById('map-pick-to')?.addEventListener('click', () => applyMapPickToField('to-input'));
+  document.getElementById('map-pick-from')?.addEventListener('click', () => { trackEvent('map_pick', { field: 'from' }); applyMapPickToField('from-input'); });
+  document.getElementById('map-pick-to')?.addEventListener('click', () => { trackEvent('map_pick', { field: 'to' }); applyMapPickToField('to-input'); });
   document.getElementById('map-pick-dismiss')?.addEventListener('click', hideMapPickOverlay);
   document.getElementById('map-pick-overlay')?.addEventListener('click', (event) => event.stopPropagation());
   setupMapPlaceSearch();
   document.getElementById('choose-to-on-map')?.addEventListener('click', () => {
+    trackEvent('choose_on_map');
     setActiveView('map');
     const mapCard = document.getElementById('map-card');
     requestAnimationFrame(() => {
@@ -2392,6 +2413,7 @@ document.addEventListener('DOMContentLoaded', () => {
   if (toggleCheckbox) {
     toggleCheckbox.checked = true;
     toggleCheckbox.addEventListener('change', (e) => {
+      trackEvent('live_location_toggle', { state: e.target.checked ? 'on' : 'off' });
       if (e.target.checked) {
         setFromStationSource('live');
         if (currentNearestStation) {
@@ -2430,8 +2452,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const journeyBtn = document.getElementById('journey-view-btn');
   const mapBtn = document.getElementById('map-view-btn');
 
-  if (journeyBtn) journeyBtn.addEventListener('click', () => setActiveView('journey'));
-  if (mapBtn) mapBtn.addEventListener('click', () => setActiveView('map'));
+  if (journeyBtn) journeyBtn.addEventListener('click', () => { trackEvent('view_switch', { view: 'journey' }); setActiveView('journey'); });
+  if (mapBtn) mapBtn.addEventListener('click', () => { trackEvent('view_switch', { view: 'map' }); setActiveView('map'); });
 
   setInterval(updateLiveClock, 1000);
   setInterval(refreshJourneyView, JOURNEY_REFRESH_INTERVAL_MS);
@@ -2517,6 +2539,7 @@ function stopActiveAlarm() {
 function toggleDestinationAlarm() {
   isDestinationAlarmSet = !isDestinationAlarmSet;
   localStorage.setItem(DESTINATION_ALARM_KEY, String(isDestinationAlarmSet));
+  trackEvent('alarm_toggle', { state: isDestinationAlarmSet ? 'on' : 'off' });
 
   if (isDestinationAlarmSet) {
     initAudioContext();
@@ -2633,3 +2656,17 @@ function updateAlarmButtonUI() {
     btn.innerHTML = '🔕 Set Alarm';
   }
 }
+
+// Which links people tap on the planner page (Analytics already records outbound links).
+document.addEventListener('click', (event) => {
+  const link = event.target.closest && event.target.closest('a[href]');
+  if (!link) return;
+  let url;
+  try { url = new URL(link.href, location.href); } catch (e) { return; }
+  if (url.origin !== location.origin) return;
+  const area = link.closest('[id]');
+  trackEvent('internal_link_click', {
+    link_path: url.pathname,
+    link_area: area ? area.id : (link.closest('section, footer, nav')?.tagName.toLowerCase() || 'page')
+  });
+}, { capture: true });
