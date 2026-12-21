@@ -337,8 +337,8 @@ for (const [line, meta] of Object.entries(LINES)) {
   ];
   pages.push({
     file: `${meta.slug}.html`,
-    title: `Namma Metro ${line}: Stations, Timings & Interchanges | Bengaluru`,
-    description: `All ${stations.length} stations on Bengaluru's ${line} from ${meta.from} to ${meta.to}, with first and last train times, frequency, interchanges and travel tips.`,
+    title: line === 'Yellow Line' ? `Yellow Line Metro Bangalore: ${stations.length} Stations, Timings & Last Stop` : `Namma Metro ${line}: Stations, Timings & Interchanges | Bengaluru`,
+    description: line === 'Yellow Line' ? `Bengaluru Yellow Line metro from RV Road to Bommasandra (Electronic City): all ${stations.length} stations in order, first and last train each day, peak-hour gaps and where to change to the Green Line.` : `All ${stations.length} stations on Bengaluru's ${line} from ${meta.from} to ${meta.to}, with first and last train times, frequency, interchanges and travel tips.`,
     h1: `Namma Metro ${line}: stations, timings and tips`,
     lede: copy.intro,
     schema: [faq(qa)],
@@ -450,8 +450,8 @@ for (const r of ROUTES) {
 // ---------- Timings hub ----------
 pages.push({
   file: 'namma-metro-timings.html',
-  title: 'Namma Metro Timings 2026: First & Last Train, Frequency | Bengaluru Metro',
-  description: 'First and last train times and train frequency for the Bengaluru Namma Metro Purple, Green and Yellow Lines, for Monday, weekdays, Saturday and Sunday.',
+  title: 'Bangalore Metro Timings: Starting Time, Last Train & Sunday (2026)',
+  description: 'Namma Metro timings for every line: what time the first train starts each day, the last train from each end, Sunday and Monday timings, and how often trains run at peak hour.',
   h1: 'Namma Metro timings: first train, last train and frequency',
   lede: `Bengaluru Metro trains start earliest on Mondays, run from about 5 AM on other weekdays and Saturdays, and start later on Sundays. Last trains leave the ends of the lines at around 11 PM. Below are the times for every line, taken from BMRCL's published timetables.`,
   body: `
@@ -565,8 +565,8 @@ pages.push({
   pages.push({
     file: 'namma-metro-smart-card-qr-tickets-guide.html',
     updated: GUIDE_UPDATED,
-    title: 'Namma Metro Smart Card vs QR Ticket vs Token: Discounts & WhatsApp Booking',
-    description: 'Which Namma Metro ticket is cheapest: smart card discounts (5%, 10% off-peak and Sundays), QR tickets, WhatsApp booking on 81055 56677, NCMC cards and tokens, with worked fare examples.',
+    title: 'Namma Metro WhatsApp Ticket Booking: Number, Steps & Discounts',
+    description: 'How to book a Bangalore metro QR ticket on WhatsApp, the official BMRCL WhatsApp number, and whether a smart card, QR ticket or token is cheapest for your trip, with fare examples.',
     h1: 'Namma Metro smart cards, QR tickets and tokens compared',
     lede: 'There are four ways to pay for a Namma Metro trip. Only the smart card (and NCMC card) gets a discount, and the discount is bigger outside rush hour and on Sundays. Here is how each option works and what it costs on real trips.',
     schema: [faq(qa)],
